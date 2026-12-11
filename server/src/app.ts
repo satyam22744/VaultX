@@ -1,10 +1,9 @@
 import express from 'express';
-import helmet from 'helmet';
-import cors from 'cors';
+import * as helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';import cors from 'cors';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import { requestContext, originAndCsrfGuard } from './middleware/security.js';
 import authRoutes from './routes/auth.js';
@@ -18,8 +17,9 @@ const app = express();
 app.disable('x-powered-by');
 if (env.isProduction) app.set('trust proxy', 1);
 
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
-app.use(cors({ origin: env.frontendUrl, credentials: true, allowedHeaders: ['Content-Type', 'X-Requested-With'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
+app.use(helmet.default({
+  crossOriginResourcePolicy: { policy: 'same-site' }
+}));app.use(cors({ origin: env.frontendUrl, credentials: true, allowedHeaders: ['Content-Type', 'X-Requested-With'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan(env.isProduction ? 'combined' : 'dev'));
 app.use(requestContext);
@@ -39,8 +39,21 @@ app.use(session({
 }));
 app.use(originAndCsrfGuard);
 
-const apiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 500, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many requests. Try again later.' } });
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many authentication attempts. Try again later.' } });
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 500,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Try again later.' }
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many authentication attempts. Try again later.' }
+});
 app.use('/api', apiLimiter, (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'VaultX API', time: new Date().toISOString() }));
 app.use('/api/auth', authLimiter, authRoutes);
