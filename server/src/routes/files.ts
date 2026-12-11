@@ -1,12 +1,11 @@
 import { Router } from 'express';
 import multer from 'multer';
 import mongoose from 'mongoose';
-import { GridFSBucket, ObjectId } from 'mongodb';
 import { requireAuth } from '../middleware/auth.js';
 import { env } from '../config/env.js';
 import { recordSecurityEvent } from '../services/security.js';
 import { User } from '../models/User.js';
-
+const { GridFSBucket, ObjectId } = mongoose.mongo;
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.maxFileBytes, files: 1 } });
 
