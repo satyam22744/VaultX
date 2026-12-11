@@ -1,5 +1,6 @@
 import express from 'express';
-import * as helmet from 'helmet';
+import { createRequire } from 'node:module';
+import type { RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';import cors from 'cors';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
@@ -12,14 +13,23 @@ import itemRoutes from './routes/items.js';
 import fileRoutes from './routes/files.js';
 import securityRoutes from './routes/security.js';
 import adminRoutes from './routes/admin.js';
+const require = createRequire(import.meta.url);
 
+const helmet = require('helmet') as (
+  options?: unknown
+) => RequestHandler;
 const app = express();
 app.disable('x-powered-by');
 if (env.isProduction) app.set('trust proxy', 1);
 
-app.use(helmet.default({
-  crossOriginResourcePolicy: { policy: 'same-site' }
-}));app.use(cors({ origin: env.frontendUrl, credentials: true, allowedHeaders: ['Content-Type', 'X-Requested-With'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: {
+      policy: 'same-site'
+    }
+  })
+);
+app.use(cors({ origin: env.frontendUrl, credentials: true, allowedHeaders: ['Content-Type', 'X-Requested-With'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan(env.isProduction ? 'combined' : 'dev'));
 app.use(requestContext);
