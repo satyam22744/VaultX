@@ -1,5 +1,4 @@
-const API_BASE = '/api';
-
+const API_BASE = 'https://vaultx-api-mu.vercel.app/api';
 async function parseResponse<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
