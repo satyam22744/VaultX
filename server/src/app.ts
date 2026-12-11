@@ -5,7 +5,9 @@ import { rateLimit } from 'express-rate-limit';import cors from 'cors';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import morgan from 'morgan';
-import { env } from './config/env.js';
+import { env, sessionCookieOptions } from './config/env.js';
+import { connectDatabase } from './config/database.js';
+import { ensureBootstrapAdmin } from './services/bootstrap.js';
 import { requestContext, originAndCsrfGuard } from './middleware/security.js';
 import authRoutes from './routes/auth.js';
 import vaultRoutes from './routes/vault.js';
@@ -25,11 +27,19 @@ if (env.isProduction) app.set('trust proxy', 1);
 app.use(
   helmet({
     crossOriginResourcePolicy: {
-      policy: 'same-site'
-    }
+      policy: env.isProduction ? 'cross-origin' : 'same-site',
+    },
   })
 );
-app.use(cors({ origin: env.frontendUrl, credentials: true, allowedHeaders: ['Content-Type', 'X-Requested-With'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
+app.use(
+  cors({
+    origin: env.frontendUrl,
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'X-Requested-With'],
+    exposedHeaders: ['X-VaultX-Encrypted-Metadata'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  })
+);
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan(env.isProduction ? 'combined' : 'dev'));
 app.use(requestContext);
@@ -40,12 +50,7 @@ app.use(session({
   saveUninitialized: false,
   rolling: true,
   store: MongoStore.create({ mongoUrl: env.mongoUri, collectionName: 'sessions', ttl: 7 * 24 * 60 * 60 }),
-  cookie: {
-    httpOnly: true,
-    secure: env.isProduction,
-    sameSite: 'lax',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  },
+  cookie: sessionCookieOptions,
 }));
 app.use(originAndCsrfGuard);
 
@@ -64,8 +69,18 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many authentication attempts. Try again later.' }
 });
+app.get('/', (_req, res) => res.json({ status: 'ok', service: 'VaultX API' }));
 app.use('/api', apiLimiter, (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'VaultX API', time: new Date().toISOString() }));
+app.use('/api', async (_req, _res, next) => {
+  try {
+    await connectDatabase();
+    await ensureBootstrapAdmin();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/vault', vaultRoutes);
 app.use('/api/items', itemRoutes);

@@ -3,6 +3,7 @@ import argon2 from 'argon2';
 import { z } from 'zod';
 import speakeasy from 'speakeasy';
 import { User } from '../models/User.js';
+import { sessionCookieOptions } from '../config/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { recordSecurityEvent, decryptMfaSecret, encryptMfaSecret } from '../services/security.js';
 import { registerLoginSession } from '../services/loginSession.js';
@@ -105,7 +106,11 @@ router.post('/logout', (req, res) => {
   const loginSessionId = req.session.loginSessionId;
   req.session.destroy(async () => {
     if (loginSessionId) await LoginSession.findByIdAndUpdate(loginSessionId, { revokedAt: new Date() });
-    res.clearCookie('vaultx.sid');
+    res.clearCookie('vaultx.sid', {
+      httpOnly: sessionCookieOptions.httpOnly,
+      secure: sessionCookieOptions.secure,
+      sameSite: sessionCookieOptions.sameSite,
+    });
     if (userId) await SecurityEvent.create({ userId, eventType: 'logout', success: true, ipAddress: req.ip, userAgent: req.get('user-agent') });
     res.json({ message: 'Logged out.' });
   });
